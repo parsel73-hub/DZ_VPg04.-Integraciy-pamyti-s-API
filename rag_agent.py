@@ -151,26 +151,32 @@ class RAGAgent:
         self.vector_store.add_documents(documents)
         return len(documents)
 
-    def add_url(self, url: str, *, timeout: int = 30) -> int:
-        """Парсит страницу, режет на чанки, сохраняет эмбеддинги в Qdrant."""
+    def _fetch_html(self, url: str, *, timeout: int = 30) -> str:
+        """Загружает HTML-страницу по URL."""
         response = requests.get(
             url,
             timeout=timeout,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; RAGAgent/1.0)"},
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+                ),
+                "Accept-Language": "ru,en;q=0.9",
+            },
         )
         response.raise_for_status()
+        return response.text
 
-        soup = BeautifulSoup(response.text, "html.parser")
+    def _split_html(self, html: str, *, url: str) -> list[Document]:
+        """Извлекает текст страницы и разбивает его на чанки с метаданными."""
+        soup = BeautifulSoup(html, "html.parser")
         for tag in soup(["script", "style", "noscript", "nav", "footer", "header", "svg"]):
             tag.decompose()
 
         title = (soup.title.get_text(strip=True) if soup.title else "") or url
         text = " ".join(soup.get_text(" ").split())
         chunks = self.text_splitter.split_text(text)
-        if not chunks:
-            return 0
-
-        documents = [
+        return [
             Document(
                 page_content=chunk,
                 metadata={
@@ -182,6 +188,27 @@ class RAGAgent:
             )
             for index, chunk in enumerate(chunks)
         ]
+
+    def preview_url(self, url: str, *, timeout: int = 30) -> list[Document]:
+        """Парсит URL и возвращает чанки БЕЗ записи в векторную базу.
+
+        Удобно для проверки, что страница корректно скачивается и делится на
+        фрагменты, прежде чем тратить токены на эмбеддинги.
+        """
+        html = self._fetch_html(url, timeout=timeout)
+        return self._split_html(html, url=url)
+
+    def add_url(self, url: str, *, timeout: int = 30) -> int:
+        """Парсит страницу, режет на чанки, сохраняет эмбеддинги в Qdrant.
+
+        Шаги: скачать HTML -> извлечь текст -> разбить на чанки ->
+        посчитать эмбеддинги -> записать в векторную базу.
+        Возвращает число сохранённых чанков.
+        """
+        html = self._fetch_html(url, timeout=timeout)
+        documents = self._split_html(html, url=url)
+        if not documents:
+            return 0
         self.vector_store.add_documents(documents)
         return len(documents)
 

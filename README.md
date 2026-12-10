@@ -28,6 +28,7 @@ rag_agent.py     # класс RAGAgent: Qdrant + ProxyAPI, инструмент�
 requirements.txt # зависимости
 .env.example     # шаблон переменных окружения
 README.md        # этот файл
+docs/ПРОВЕРКА_пункт2_URL.md  # пошаговая инструкция проверки п.2 (обработка URL)
 ```
 
 ## Установка
@@ -93,6 +94,10 @@ print(agent.check_connection())
 # 2) Добавить страницу в память (парсинг -> чанки -> эмбеддинги -> Qdrant)
 chunks = agent.add_url("https://ru.wikipedia.org/wiki/Земля")
 print(f"Добавлено чанков: {chunks}")
+
+# 2a) Тот же конвейер, но БЕЗ записи в БД — быстрый просмотр чанков
+preview = agent.preview_url("https://example.com")
+print(f"Чанков на странице: {len(preview)}")
 
 # 3) Задать вопрос агенту (использует поиск по памяти и инструменты API)
 print(agent.ask("Что такое Земля?"))
