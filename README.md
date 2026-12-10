@@ -29,6 +29,7 @@ requirements.txt # зависимости
 .env.example     # шаблон переменных окружения
 README.md        # этот файл
 docs/ПРОВЕРКА_пункт2_URL.md  # пошаговая инструкция проверки п.2 (обработка URL)
+docs/ПРОВЕРКА_пункт3_API.md  # пошаговая инструкция проверки п.3 (API-запрос)
 ```
 
 ## Установка
@@ -59,11 +60,22 @@ Copy-Item .env.example .env
 | `QDRANT_LOCAL_PATH` | путь к файлам, если `QDRANT_URL` не задан |
 | `LANGSMITH_TRACING` | `false` — трейсинг LangSmith отключён |
 
-> **Qdrant.** Если `QDRANT_URL` не задан, класс работает в локальном режиме и
-> сохраняет данные в файлы по пути `QDRANT_LOCAL_PATH` (по умолчанию
-> `./qdrant_storage`). Можно также поднять сервер через Docker:
-> `docker run -p 6333:6333 qdrant/qdrant` или использовать Qdrant Cloud и указать
-> `QDRANT_URL` + `QDRANT_API_KEY`.
+> **Qdrant.** Есть три режима, выбирается через `.env`:
+>
+> 1. **Локальные файлы (по умолчанию, ничего запускать не нужно).**
+>    Оставьте `QDRANT_URL` пустым — данные сохраняются в `./qdrant_storage`.
+>    Это самый простой вариант для сдачи ДЗ: сервер и Docker не требуются.
+> 2. **Свой сервер Qdrant в Docker.** `QDRANT_URL=http://localhost:6333` и
+>    запущенный контейнер:
+>    ```powershell
+>    docker run -d --name qdrant -p 6333:6333 -p 6334:6334 ^
+>      -v "%cd%/qdrant_docker:/qdrant/storage" qdrant/qdrant
+>    ```
+>    (нужен запущенный Docker Desktop; остановить — `docker stop qdrant`).
+> 3. **Qdrant Cloud.** Укажите `QDRANT_URL` кластера и `QDRANT_API_KEY`.
+>
+> Проверить выбранный режим можно командой `python rag_agent.py` —
+> в поле `qdrant` будет `local:./qdrant_storage` или адрес сервера.
 
 ## Запуск тестовой проверки подключения
 
@@ -102,6 +114,9 @@ print(f"Чанков на странице: {len(preview)}")
 # 3) Задать вопрос агенту (использует поиск по памяти и инструменты API)
 print(agent.ask("Что такое Земля?"))
 
+# 3a) Проверить API-инструмент напрямую (без LLM) — реальный GET к catfact.ninja
+print(agent.fetch_cat_fact())
+
 # 4) Сохранить факт о пользователе в память
 agent.remember_about_user("Пользователя зовут Алексей, он учится на вайб-кодера.")
 ```
@@ -110,7 +125,16 @@ agent.remember_about_user("Пользователя зовут Алексей, �
 
 * `search_knowledge_base(query)` — поиск релевантных чанков в Qdrant;
 * `get_random_cat_fact()` — реальный `GET`-запрос к открытому API
-  `https://catfact.ninja/fact`.
+  `https://catfact.ninja/fact` (с повторами, таймаутом и обработкой ошибок;
+  настройки `API_TIMEOUT`, `API_MAX_RETRIES`).
+
+Проверить API-инструмент без обращения к LLM:
+
+```powershell
+.\venv\Scripts\python.exe rag_agent.py --api
+```
+
+Пошаговая инструкция по п.3 — в `docs/ПРОВЕРКА_пункт3_API.md`.
 
 ## Возможные проблемы
 

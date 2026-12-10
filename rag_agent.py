@@ -52,6 +52,9 @@ class RAGAgent:
     def __init__(self, *, verbose_tools: bool = False) -> None:
         load_dotenv()
         self.verbose_tools = verbose_tools
+        # Настройки внешних API-запросов
+        self.api_timeout: int = int(os.getenv("API_TIMEOUT", "15"))
+        self.api_max_retries: int = int(os.getenv("API_MAX_RETRIES", "3"))
 
         # --- ProxyAPI: OpenAI-совместимый шлюз ---
         self.api_key: str = os.getenv("PROXYAPI_API_KEY", "")
@@ -126,6 +129,8 @@ class RAGAgent:
         """Создаёт коллекцию нужной размерности, если её ещё нет."""
         if self.client.collection_exists(self.collection_name):
             return
+        # Размерность вектора берём из переменной окружения, чтобы не делать
+        # лишний платный запрос эмбеддингов на этапе инициализации.
         self.client.create_collection(
             collection_name=self.collection_name,
             vectors_config=VectorParams(size=self.embedding_dim, distance=Distance.COSINE),
@@ -251,19 +256,35 @@ class RAGAgent:
         @tool
         def get_random_cat_fact() -> str:
             """Возвращает случайный факт о кошках через открытое API catfact.ninja."""
+            url = "https://catfact.ninja/fact"
             if agent.verbose_tools:
-                print("[tool] GET https://catfact.ninja/fact")
-            response = requests.get(
-                "https://catfact.ninja/fact",
-                timeout=15,
-                headers={"Accept": "application/json"},
-            )
-            response.raise_for_status()
-            payload = response.json()
-            fact = str(payload.get("fact", "")).strip()
-            return fact or "API вернуло пустой ответ."
+                print(f"[tool] GET {url}")
+            last_error = ""
+            for attempt in range(1, agent.api_max_retries + 1):
+                try:
+                    response = requests.get(
+                        url,
+                        timeout=agent.api_timeout,
+                        headers={"Accept": "application/json"},
+                    )
+                    response.raise_for_status()
+                    payload = response.json()
+                    fact = str(payload.get("fact", "")).strip()
+                    if fact:
+                        return fact
+                    last_error = "API вернуло пустой ответ."
+                except (requests.RequestException, ValueError) as error:
+                    last_error = f"{type(error).__name__}: {error}"
+                    if agent.verbose_tools:
+                        print(f"[tool] попытка {attempt}/{agent.api_max_retries} не удалась: {last_error}")
+            return f"Не удалось получить факт о кошках: {last_error}"
 
         return [search_knowledge_base, get_random_cat_fact]
+
+    def fetch_cat_fact(self) -> str:
+        """Прямой вызов инструмента get_random_cat_fact() без обращения к LLM."""
+        cat_fact_tool = next(t for t in self.tools if t.name == "get_random_cat_fact")
+        return cat_fact_tool.invoke({})
 
     # ------------------------------------------------------------------ #
     # Тестовая проверка подключения
@@ -291,13 +312,20 @@ class RAGAgent:
 
 
 if __name__ == "__main__":
+    arguments = os.sys.argv[1:]
     agent = RAGAgent()
-    print("=== Тестовая проверка подключения RAG-агента ===")
-    for name, value in agent.check_connection().items():
-        print(f"{name}: {value}")
+
+    # Проверка п.3 не требует ProxyAPI: это открытое API, обращающееся в сеть напрямую.
+    if "--api" in arguments:
+        print("=== Тест API-запроса (случайный факт о кошках) ===")
+        print(agent.fetch_cat_fact())
+    else:
+        print("=== Тестовая проверка подключения RAG-агента ===")
+        for name, value in agent.check_connection().items():
+            print(f"{name}: {value}")
 
     # Точка входа проверяет доступность LLM только при явном запросе:
     # python rag_agent.py --llm
-    if "--llm" in os.sys.argv:
+    if "--llm" in arguments:
         print("\n=== Тестовый вопрос агенту ===")
         print(agent.ask("Что такое RAG? Отвечай кратко."))

@@ -19,6 +19,7 @@ __pycache__/
 
 # Local Qdrant storage
 qdrant_storage/
+qdrant_docker/
 .qdrant/
 
 # Editors / OS
