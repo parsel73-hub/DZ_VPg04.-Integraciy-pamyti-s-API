@@ -1,0 +1,28 @@
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Secrets
+.env
+
+# Lesson drafts / course materials
+черновики/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local Qdrant storage
+qdrant_storage/
+.qdrant/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
